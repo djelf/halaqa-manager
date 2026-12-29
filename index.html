@@ -4371,4 +4371,123 @@ window.hqEnrSync=async function(){if(!cloud()||isMgr()||!loaded||Date.now()-tT<5
 setTimeout(()=>window.hqEnrSync(),9000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(()=>window.hqEnrSync(),2500)});
 })();
 </script>
+<script>
+/* ===== v43: شاشة الدخول (مواقيت الصلاة + إدارة الأفواج + أيقونات صغيرة) والرئيسية ===== */
+(function(){
+const st=document.createElement("style");st.textContent=`
+#gate .gpt{margin:14px 0 4px;padding:10px 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+#gate .gpth{font-weight:700;margin-bottom:8px}
+#gate .gptg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#gate .gptg div{display:flex;flex-direction:column;align-items:center;padding:6px 2px;border-radius:10px;background:var(--soft)}
+#gate .gptg div span{font-size:13px;color:var(--muted)}
+#gate .gptg div b{font:700 18px var(--display);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+#gate .gptg div.nx{background:var(--accent);color:var(--accent-fg)}#gate .gptg div.nx span{color:inherit}
+#gate .gmbtn{margin-top:14px;width:100%}
+.hico{display:flex;justify-content:center;gap:14px;margin:12px 0 4px}
+.hib{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:68px;padding:8px 10px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+.hib i{font-style:normal;font-size:22px;line-height:1}.hib small{font-size:11.5px;color:var(--muted)}
+input[data-a=hqpc],label[style*="display:flex"]>input[type=checkbox]{width:20px;height:20px;flex:none;margin:0}
+#gmg{position:fixed;inset:0;z-index:42;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;direction:rtl}
+#gmg .gmt{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+#gmg .gmb{flex:1;overflow:auto;padding:10px 12px 90px;-webkit-overflow-scrolling:touch}
+#gmg .gms{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px}
+#gmg .gms>b{display:block;margin-bottom:6px;font-size:17px}
+#gmg .gmr{display:flex;gap:8px;align-items:center;margin:6px 0}#gmg .gmr input{flex:1;min-width:0}
+#gmg .gmc{font-size:12.5px;color:var(--muted);white-space:nowrap}
+#gmg .gmrow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}
+#gmg .gmrow label{display:flex;gap:8px;align-items:center;flex:1;min-width:0}
+#gmg .gmrow .gmw{display:flex;flex-direction:column;min-width:0;flex:1}#gmg .gmrow .gmn{font-weight:600;overflow-wrap:anywhere}#gmg .gmrow small{color:var(--muted)}
+#gmg .gmrow select{flex:0 0 40%;max-width:40%;min-width:0}
+#gmg .gmrow input[type=checkbox]{flex:0 0 24px;width:24px;height:24px;margin:0;padding:0}#gmg .gmrow label{width:auto;margin:0}
+#gmg .gmr select{flex:0 0 42%;min-width:0}#gmg .gmr input[type=checkbox]{flex:0 0 auto}
+#gmg .gmbar{position:fixed;left:0;right:0;bottom:0;z-index:43;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}
+#gmg .gmbar select{flex:1;min-width:0}
+`;document.head.appendChild(st);
+
+const G={sel:new Set(),q:"",f:"",del:"",to:"__"};
+const HDf=k=>{try{return !!(window.HD&&window.HD(k))}catch(e){return false}};
+const nz=x=>{try{return nzR(x)}catch(e){return String(x||"").toLowerCase()}};
+const gname=id=>{const g=(APP.groups||[]).find(x=>x.id===id);return g?g.name:"الفوج العام"};
+
+/* ---------- أيقونات المصحف والأدوات والقبلة ---------- */
+const ib=(a,i,t)=>'<button type="button" class="hib" data-a="'+a+'" aria-label="'+t+'"><i>'+i+'</i><small>'+t+'</small></button>';
+function icoRow(){let h="";if(!HDf("tools"))h+=ib("gmush","📖","المصحف")+ib("tlopen","🧰","الأدوات");if(!HDf("qib"))h+=ib("qibla","🧭","القبلة");return h?'<div class="hico">'+h+'</div>':""}
+
+/* ---------- بطاقة مواقيت الصلاة ---------- */
+function ptCard(){try{if(typeof FT==="function"&&!FT("pray"))return"";const P=ptc(),x=prNext(P);if(!x||!isFinite(x.t)||!x.tt)return"";
+ return'<div class="gpt"><div class="gpth">🕌 مواقيت الصلاة اليوم</div><div class="gptg">'+PRL().map(([k,n])=>'<div'+(k===x.k?' class="nx"':"")+'><span>'+n+'</span><b>'+(isFinite(x.tt[k])?hm(x.tt[k]):"—")+'</b></div>').join("")+'</div></div>'}catch(e){return""}}
+
+/* ---------- شاشة الدخول ---------- */
+{const g=window.gateHTML;if(typeof g==="function")window.gateHTML=function(){let h=g.apply(this,arguments);const i=h.indexOf('<div class="gdv">');if(i>=0)h=h.slice(0,i);
+ return h+ptCard()+'<button type="button" class="gb alt gmbtn" data-g43="open">👥 إدارة الأفواج ونقل الطلاب</button>'+icoRow()+'</div>'}}
+
+/* ---------- الرئيسية: لا مربع كبير للمصحف والأدوات، بل صف أيقونات صغيرة ---------- */
+try{const SX=window.SMX;if(SX){const i=SX.TILES.findIndex(t=>t[1]==="tools");if(i>=0)SX.TILES.splice(i,1);
+ const oh=SX.SCR.home;SX.SCR.home=function(){const h=oh.apply(this,arguments);if(h.indexOf('data-v="follow"')<0)return h;return h.replace(/<\/div>\s*$/,icoRow()+"</div>")}}}catch(e){}
+
+/* ---------- إدارة الأفواج ونقل الطلاب ---------- */
+const cnt=id=>students.filter(s=>!s.tr&&(id==="-"?!s.grp:s.grp===id)).length;
+function listStu(){let L=students.filter(s=>!s.tr).sort((a,b)=>dn(a).localeCompare(dn(b),"ar"));
+ if(G.f==="-")L=L.filter(s=>!s.grp);else if(G.f)L=L.filter(s=>s.grp===G.f);
+ const q=nz(G.q);if(q)L=L.filter(s=>q.split(" ").every(w=>nz(dn(s)).includes(w)));return L}
+function dest(skip,ph){let h='<option value="__">'+ph+'</option>';if(skip!==""&&skip!==undefined)h+='<option value="-">الفوج العام</option>';
+ (APP.groups||[]).forEach(g=>{if(g.id!==skip)h+='<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>'});return h}
+function rows(){const L=listStu();if(!L.length)return'<div class="empty">لا طلاب مطابقون.</div>';
+ return L.map(s=>'<div class="gmrow"><label><input type="checkbox" data-g43="pick" data-si="'+esc(s.id)+'"'+(G.sel.has(s.id)?" checked":"")+'><span class="gmw"><span class="gmn">'+esc(dn(s))+'</span><small>'+esc(gname(s.grp))+'</small></span></label><select data-g43="one" data-si="'+esc(s.id)+'" aria-label="نقل إلى">'+dest(s.grp||"","نقل إلى…")+'</select></div>').join("")}
+function grpRows(){const gs=APP.groups||[];
+ return gs.map(g=>'<div class="gmr"><input data-g43="nm" data-gi="'+esc(g.id)+'" maxlength="40" value="'+esc(g.name)+'" aria-label="اسم الفوج"><span class="gmc">'+cnt(g.id)+' طالب</span><button type="button" class="btn sm danger" data-g43="del" data-gi="'+esc(g.id)+'">'+(G.del===g.id?"تأكيد الحذف":"🗑")+'</button></div>').join("")
+ +'<div class="gmr"><span style="flex:1">الفوج العام (بلا فوج)</span><span class="gmc">'+cnt("-")+' طالب</span></div>'}
+function pickedCount(){return [...G.sel].filter(id=>students.some(s=>s.id===id&&!s.tr)).length}
+function draw(){let o=document.getElementById("gmg");if(!o){o=document.createElement("div");o.id="gmg";document.body.appendChild(o)}
+ const fo='<option value="">كل الطلاب</option><option value="-"'+(G.f==="-"?" selected":"")+'>الفوج العام</option>'+(APP.groups||[]).map(g=>'<option value="'+esc(g.id)+'"'+(G.f===g.id?" selected":"")+'>'+esc(g.name)+'</option>').join("");
+ o.innerHTML='<div class="gmt"><b>👥 إدارة الأفواج</b><button type="button" class="btn sm" data-g43="close">✕ إغلاق</button></div><div class="gmb">'+
+ '<div class="gms"><b>الأفواج</b><div class="date">غيّر الاسم واضغط خارج الخانة ليُحفظ.</div><div id="gm_g">'+grpRows()+'</div>'+
+ '<div class="gmr"><input id="gm_new" maxlength="40" placeholder="اسم فوج جديد"><button type="button" class="btn sm" data-g43="add">➕ إضافة</button></div></div>'+
+ '<div class="gms"><b>نقل الطلاب</b><div class="date">اختر فوجًا جديدًا من القائمة بجانب الاسم لنقل طالب واحد، أو حدّد عدة طلاب ثم انقلهم معًا من الشريط الأسفل.</div>'+
+ '<div class="gmr"><input id="gm_q" data-g43="q" placeholder="ابحث بالاسم" value="'+esc(G.q)+'"><select data-g43="f" aria-label="عرض">'+fo+'</select></div>'+
+ '<div class="gmr"><button type="button" class="btn sm" data-g43="all">تحديد الكل</button><button type="button" class="btn sm" data-g43="none">إلغاء التحديد</button></div>'+
+ '<div id="gm_l">'+rows()+'</div></div></div>'+
+ '<div class="gmbar"><select id="gm_to" data-g43="to" aria-label="الفوج الجديد"></select><button type="button" class="btn primary" data-g43="mv">نقل (<span id="gm_n">'+pickedCount()+'</span>)</button></div>';
+ fillTo()}
+function fillTo(){const t=document.getElementById("gm_to");if(!t)return;t.innerHTML='<option value="__">انقل المحدّدين إلى…</option><option value="-">الفوج العام</option>'+(APP.groups||[]).map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join("");t.value=[...t.options].some(x=>x.value===G.to)?G.to:"__";if(t.value==="__")G.to="__"}
+function drawList(){const l=document.getElementById("gm_l");if(l)l.innerHTML=rows();const n=document.getElementById("gm_n");if(n)n.textContent=pickedCount()}
+function drawGroups(){const e=document.getElementById("gm_g");if(e)e.innerHTML=grpRows();fillTo()}
+function close(){const o=document.getElementById("gmg");if(o)o.remove();G.del="";try{render()}catch(e){}}
+function setGrp(s,v){s.grp=v==="-"?"":v}
+async function moveMany(ids,v){const L=ids.map(id=>students.find(s=>s.id===id)).filter(s=>s&&!s.tr);let n=0;for(const s of L){if((s.grp||"")===(v==="-"?"":v))continue;setGrp(s,v);await save(s);n++}return n}
+
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-g43]");if(!b)return;const a=b.dataset.g43;
+ if(["pick","one","nm","f","to","q"].includes(a))return;e.preventDefault();e.stopPropagation();
+ if(a==="open"){G.sel.clear();G.q="";G.f="";G.del="";G.to="__";draw()}
+ else if(a==="close")close();
+ else if(a==="add"){const i=document.getElementById("gm_new"),n=((i&&i.value)||"").trim();if(!n){toast("اكتب اسم الفوج",true);return}
+  APP.groups.push({id:"g"+Date.now().toString(36),name:n,days:[...APP.days]});saveApp();G.del="";draw();try{render()}catch(x){}}
+ else if(a==="del"){const id=b.dataset.gi;if(G.del!==id){G.del=id;drawGroups();return}
+  G.del="";const k=students.filter(s=>!s.tr&&s.grp===id);for(const s of k){s.grp="";await save(s)}
+  APP.groups=APP.groups.filter(g=>g.id!==id);if(V.grp===id)V.grp="";if(G.f===id)G.f="";saveApp();draw();try{render()}catch(x){}
+  toast(k.length?"حُذف الفوج، ونُقل "+k.length+" طالبًا إلى الفوج العام":"حُذف الفوج")}
+ else if(a==="all"){listStu().forEach(s=>G.sel.add(s.id));drawList()}
+ else if(a==="none"){G.sel.clear();drawList()}
+ else if(a==="mv"){const v=G.to,ids=[...G.sel];if(!ids.length){toast("حدّد طالبًا واحدًا على الأقل",true);return}
+  if(!v||v==="__"){toast("اختر الفوج الجديد من القائمة",true);return}
+  const n=await moveMany(ids,v);G.sel.clear();drawList();drawGroups();try{render()}catch(x){}
+  toast(n?"نُقل "+n+" إلى «"+gname(v==="-"?"":v)+"»":"لا تغيير: هم في هذا الفوج أصلًا")}
+},true);
+document.addEventListener("change",async e=>{const t=e.target,a=t&&t.dataset&&t.dataset.g43;if(!a)return;
+ if(a==="nm"){const g=(APP.groups||[]).find(x=>x.id===t.dataset.gi);if(g){const n=t.value.trim();if(!n){t.value=g.name;return}if(n!==g.name){g.name=n;saveApp();drawList();fillTo();try{render()}catch(x){}}}}
+ else if(a==="pick"){if(t.checked)G.sel.add(t.dataset.si);else G.sel.delete(t.dataset.si);const n=document.getElementById("gm_n");if(n)n.textContent=pickedCount()}
+ else if(a==="one"){const v=t.value;if(v==="__")return;const s=students.find(x=>x.id===t.dataset.si);if(!s)return;
+  const n=await moveMany([s.id],v);drawList();drawGroups();try{render()}catch(x){}if(n)toast("نُقل «"+dn(s)+"» إلى «"+gname(s.grp)+"»")}
+ else if(a==="f"){G.f=t.value;drawList()}
+ else if(a==="to"){G.to=t.value}
+},true);
+document.addEventListener("input",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.g43==="q"){G.q=t.value;drawList()}},true);
+
+/* زر الرجوع في الهاتف يغلق النافذة أولًا */
+{const hb=window.hqBack;window.hqBack=function(){if(document.getElementById("gmg")){close();return true}return typeof hb==="function"?hb.apply(this,arguments):false}}
+
+/* رابط من الإعدادات (الأفواج) */
+{const gh=window.grpHTML;if(typeof gh==="function")window.grpHTML=function(){return gh.apply(this,arguments)+'<div class="panel"><b>نقل الطلاب بين الأفواج</b><div class="date" style="margin:2px 0 8px">نقل طالب أو عدة طلاب وإعادة تسمية الأفواج.</div><button type="button" class="btn" data-g43="open">👥 إدارة الأفواج ونقل الطلاب</button></div>'}}
+})();
+</script>
 </body></html>
