@@ -1,4 +1,4 @@
-const V="halaqa-v43",STATIC=["quran.txt","warsh.ttf","warsh_maghribi.ttf","icon-192.png","icon-512.png","manifest.webmanifest"],CDN=["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"];
+const V="halaqa-v44",STATIC=["quran.txt","warsh.ttf","warsh_maghribi.ttf","icon-192.png","icon-512.png","manifest.webmanifest"],CDN=["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"];
 self.addEventListener("install",e=>{e.waitUntil((async()=>{const c=await caches.open(V);await Promise.allSettled([(async()=>{const r=await fetch("./",{cache:"reload"});if(r&&r.ok)await c.put(new Request("./"),await clean(r))})(),...STATIC.map(async u=>{const r=await fetch(u,{cache:"reload"});if(r&&r.ok)await c.put(u,r)}),...CDN.map(async u=>c.put(u,await fetch(u,{mode:"no-cors"})))]);self.skipWaiting()})())});
 self.addEventListener("activate",e=>{e.waitUntil((async()=>{for(const k of await caches.keys())if(k!==V)await caches.delete(k);await self.clients.claim()})())});
 const clean=async r=>{if(!r||!r.redirected)return r;const b=await r.blob();return new Response(b,{status:r.status,statusText:r.statusText,headers:r.headers})};

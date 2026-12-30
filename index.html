@@ -4489,5 +4489,233 @@ document.addEventListener("input",e=>{const t=e.target;if(t&&t.dataset&&t.datase
 /* رابط من الإعدادات (الأفواج) */
 {const gh=window.grpHTML;if(typeof gh==="function")window.grpHTML=function(){return gh.apply(this,arguments)+'<div class="panel"><b>نقل الطلاب بين الأفواج</b><div class="date" style="margin:2px 0 8px">نقل طالب أو عدة طلاب وإعادة تسمية الأفواج.</div><button type="button" class="btn" data-g43="open">👥 إدارة الأفواج ونقل الطلاب</button></div>'}}
 })();
+
+</script>
+<script>
+/* ===== v44: إصلاح الشريط العلوي + إخفاء الأشرطة عند التمرير + شريط سفلي + تخصيص الواجهة ===== */
+(function(){
+"use strict";
+const $=(s,r)=>(r||document).querySelector(s);
+const SX=()=>window.SMX||null;
+
+/* ---------- 1) الشريط العلوي: تحديث في مكانه بدل إعادة بنائه كل ثانية ---------- */
+/* السبب: كان #sbar يُستبدل كاملاً كل ثانية، فإذا وقعت لحظة الضغط على زر «عرض …» بين اللمس والرفع ضاع الضغط
+   فيبدو أن الشريط «توقف». الآن تُحدَّث النصوص فقط ويبقى الزر نفسه في مكانه. */
+function syncAttrs(a,b){
+ for(const at of [...a.attributes])if(!b.hasAttribute(at.name))a.removeAttribute(at.name);
+ for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value)}
+function morph(a,b){
+ const bc=[...b.childNodes];
+ for(let i=0;i<bc.length;i++){const x=a.childNodes[i],y=bc[i];
+  if(!x){a.appendChild(y.cloneNode(true));continue}
+  if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName){a.replaceChild(y.cloneNode(true),x);continue}
+  if(x.nodeType===3||x.nodeType===8){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;continue}
+  if(x.nodeType===1){syncAttrs(x,y);morph(x,y)}}
+ while(a.childNodes.length>bc.length)a.removeChild(a.lastChild)}
+try{const d=Object.getOwnPropertyDescriptor(Element.prototype,"innerHTML");
+ if(d&&d.set&&!Element.prototype.__hq44){
+  Object.defineProperty(Element.prototype,"innerHTML",{configurable:true,enumerable:d.enumerable,get:d.get,set:function(h){
+   if(this.id==="sbar"&&this.firstChild){try{const t=document.createElement("div");d.set.call(t,h);morph(this,t);return}catch(e){}}
+   d.set.call(this,h)}});
+  Element.prototype.__hq44=1}}catch(e){}
+/* أي خطأ في بناء الشريط لا يوقفه */
+try{const o=window.sbHTML;if(typeof o==="function")window.sbHTML=function(){try{return o.apply(this,arguments)}catch(e){try{console.log("sbHTML",e)}catch(_){}return""}}}catch(e){}
+/* تحديث فوري عند العودة للتطبيق أو بعد كل رسم */
+const sbNow=()=>{try{window.sbTick&&window.sbTick()}catch(e){}};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)sbNow()});
+addEventListener("pageshow",sbNow);addEventListener("focus",sbNow);
+try{const r0=window.render;if(typeof r0==="function"){window.render=function(){const r=r0.apply(this,arguments);try{bnUpdate()}catch(e){}return r}}}catch(e){}
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest('[data-a="ptview"]'))setTimeout(sbNow,30)},true);
+
+/* ---------- 2) إعدادات التخصيص ---------- */
+const D={sz:"m",cols:2,shape:"r",ico:"c",col:"o",order:[],emo:{},bn:true,ht:true,bs:["smgo:follow","smgo:abs","smgo:pay"]};
+function C(){if(!UI.c44||typeof UI.c44!=="object")UI.c44={};const c=UI.c44;for(const k in D)if(c[k]===undefined)c[k]=JSON.parse(JSON.stringify(D[k]));return c}
+const save=()=>{try{saveUI()}catch(e){}};
+const tid=t=>t[0]+":"+t[1];
+const HKT={regm:"reg",trm:"tr",month:"mon",tools:"tools",prt:"prt",cx:"exm"};
+const hidden=t=>{try{return !!(HKT[t[1]]&&HD(HKT[t[1]]))}catch(e){return false}};
+let BASE=null;
+function applyOrder(){const X=SX();if(!X)return;if(!BASE)BASE=X.TILES.map(t=>t.slice());
+ const c=C(),by=new Map(BASE.map(t=>[tid(t),t])),out=[];
+ (c.order||[]).forEach(k=>{if(by.has(k)){out.push(by.get(k));by.delete(k)}});by.forEach(t=>out.push(t));
+ X.TILES.length=0;out.forEach(t=>{const n=t.slice();if(c.emo&&c.emo[tid(t)])n[2]=c.emo[tid(t)];X.TILES.push(n)})}
+function applyC(){const c=C(),h=document.documentElement;
+ [...h.classList].filter(x=>x.indexOf("c44-sz-")===0||x.indexOf("c44-cols-")===0||x.indexOf("c44-shape-")===0||x.indexOf("c44-ico-")===0||x.indexOf("c44-col-")===0).forEach(x=>h.classList.remove(x));
+ if(c.sz!=="m")h.classList.add("c44-sz-"+c.sz);
+ if(+c.cols!==2)h.classList.add("c44-cols-"+c.cols);
+ if(c.shape!=="r")h.classList.add("c44-shape-"+c.shape);
+ if(c.ico!=="c")h.classList.add("c44-ico-"+c.ico);
+ if(c.col!=="o")h.classList.add("c44-col-"+c.col);
+ applyOrder()}
+
+/* ---------- 3) الأنماط ---------- */
+{const st=document.createElement("style");st.textContent=`
+.sbw,.smbar{transition:transform .25s ease}
+html.c44-hide .sbw,html.c44-hide .smbar{transform:translateY(-130%)}
+html.c44-bnp body{padding-bottom:76px}
+html.c44-bn .smfoot{bottom:68px}.smfoot{transition:bottom .2s}
+html.c44-bn #totop{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+html.c44-bn #toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
+#bnav{position:fixed;left:0;right:0;margin:0 auto;max-width:760px;bottom:0;z-index:36;display:flex;gap:2px;background:var(--surface);border-top:1px solid var(--line);padding:5px 6px calc(5px + env(safe-area-inset-bottom,0px));box-shadow:0 -2px 12px rgba(0,0,0,.10);transition:transform .22s ease;direction:rtl}
+#bnav.hid{transform:translateY(115%)}
+#bnav[hidden]{display:none}
+#bnav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;color:var(--muted);font:700 11px/1.3 var(--body);padding:5px 2px;border-radius:12px;cursor:pointer}
+#bnav button i{font-style:normal;font-size:22px;line-height:1.2}
+#bnav button.on{color:var(--accent);background:var(--soft)}
+#bsh{position:fixed;inset:0;z-index:37;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;justify-content:center}
+#bsh[hidden]{display:none}
+#bsh .bsp{background:var(--bg);color:var(--fg);width:100%;max-width:760px;border-radius:20px 20px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));max-height:80vh;overflow:auto;direction:rtl}
+#bsh .bsp b{display:block;margin:0 0 10px;font-size:16px}
+#bsh .bsg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#bsh .bsg button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 4px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:700 13px/1.3 var(--body);cursor:pointer}
+#bsh .bsg button i{font-style:normal;font-size:26px}
+/* حجم المربعات */
+html.c44-sz-s .smg{grid-auto-rows:minmax(78px,1fr)}html.c44-sz-s .smt{font-size:16px}html.c44-sz-s .smt i{font-size:24px}
+html.c44-sz-l .smg{grid-auto-rows:minmax(150px,1fr)}html.c44-sz-l .smt{font-size:24px}html.c44-sz-l .smt i{font-size:48px}
+/* الأعمدة */
+html.c44-cols-1 .smg{grid-template-columns:1fr}
+html.c44-cols-3 .smg{grid-template-columns:1fr 1fr 1fr;gap:8px}html.c44-cols-3 .smt{font-size:14px;padding:8px 3px}html.c44-cols-3 .smt small{display:none}html.c44-cols-3 .smt i{font-size:26px}
+/* الشكل */
+html.c44-shape-c .smt i{background:var(--soft);width:1.9em;height:1.9em;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px}
+html.c44-shape-s .smt{border-radius:4px}
+html.c44-shape-l .smg{grid-template-columns:1fr!important;grid-auto-rows:auto;min-height:0}
+html.c44-shape-l .smt{flex-direction:row;justify-content:flex-start;gap:14px;text-align:start;padding:12px 16px;min-height:62px;font-size:18px}
+html.c44-shape-l .smt small{margin-inline-start:auto;font-size:11px}
+/* نمط الأيقونة */
+html.c44-ico-m .smt i{filter:grayscale(1)}
+html.c44-ico-n .smt i{display:none}
+/* الألوان */
+html.c44-col-s .smt:not(.pri){background:var(--soft)}
+html.c44-col-m .smt:not(.pri):nth-child(6n+1){background:hsla(150,55%,45%,.16);border-color:hsla(150,45%,40%,.55)}
+html.c44-col-m .smt:not(.pri):nth-child(6n+2){background:hsla(210,65%,50%,.15);border-color:hsla(210,55%,45%,.55)}
+html.c44-col-m .smt:not(.pri):nth-child(6n+3){background:hsla(35,85%,50%,.17);border-color:hsla(35,70%,45%,.6)}
+html.c44-col-m .smt:not(.pri):nth-child(6n+4){background:hsla(280,45%,55%,.15);border-color:hsla(280,40%,50%,.55)}
+html.c44-col-m .smt:not(.pri):nth-child(6n+5){background:hsla(350,65%,55%,.14);border-color:hsla(350,55%,50%,.55)}
+html.c44-col-m .smt:not(.pri):nth-child(6n+6){background:hsla(180,55%,42%,.15);border-color:hsla(180,45%,38%,.55)}
+/* نافذة التخصيص */
+#c44{position:fixed;inset:0;z-index:48;background:var(--bg);color:var(--fg);overflow:auto;direction:rtl}
+#c44 .c4t{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--line)}
+#c44 .c4b{max-width:760px;margin:0 auto;padding:10px 14px 60px}
+#c44 .c4s{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px;margin:10px 0}
+#c44 .c4s>b{display:block;margin-bottom:6px}
+#c44 .c4r{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+#c44 .c4r>span{flex:0 0 74px;font-size:14px;color:var(--muted)}
+#c44 .sg{display:flex;gap:4px;flex:1;min-width:200px}
+#c44 .sg button{flex:1;padding:9px 4px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;font:600 13px var(--body);cursor:pointer}
+#c44 .sg button.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+#c44 .c4tl{display:flex;align-items:center;gap:6px;margin:6px 0;border-bottom:1px dashed var(--line);padding-bottom:6px}
+#c44 .c4tl .nm{flex:1;min-width:0;font-weight:600;font-size:14px}
+#c44 .c4tl input[data-b44=emo]{width:54px;flex:none;text-align:center;font-size:20px;padding:4px}
+#c44 .c4tl select{width:62px;flex:none;padding:6px 2px}
+#c44 .c4tl button{flex:none;padding:6px 10px}
+#c44 label.c4c{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:15px}
+#c44 label.c4c input{width:20px;height:20px;flex:none;margin:0}
+#c44 .c4pv{pointer-events:none;margin:6px 0}
+#c44 select.c4sl{flex:1;min-width:140px;padding:8px}
+`;document.head.appendChild(st)}
+
+/* ---------- 4) الشريط السفلي ---------- */
+let bnHid=false,focusIn=false;
+const BN_EMO=["🏠"];
+function tilesList(){const X=SX();return X?X.TILES.filter(t=>!hidden(t)):[]}
+function slotTiles(){const c=C(),all=tilesList(),m=new Map(all.map(t=>[tid(t),t]));return c.bs.map(k=>m.get(k)).filter(Boolean)}
+function btn(t,on){return'<button type="button" data-a="'+t[0]+'"'+(t[1]?' data-v="'+t[1]+'"':"")+(on?' class="on"':"")+'><i>'+t[2]+'</i>'+t[3].replace(/<[^>]*>/g,"")+'</button>'}
+function isOn(t){const X=SX();if(!X)return false;const SM=X.SM;
+ if(t[0]==="smgo")return SM.scr===t[1];
+ if(t[0]==="smpt")return SM.scr==="pt"&&V.tab===t[1];
+ return false}
+function bnHTML(){const X=SX(),SM=X.SM;
+ let h='<button type="button" data-a="smhome"'+(SM.scr==="home"?' class="on"':"")+'><i>🏠</i>الرئيسية</button>';
+ slotTiles().forEach(t=>{h+=btn(t,isOn(t))});
+ h+='<button type="button" data-b44="more"><i>⋯</i>المزيد</button>';return h}
+function eligible(){try{const X=SX();if(!X||!C().bn)return false;if(UI.role==="mgr")return false;if(!X.on())return false;
+ if(document.querySelector("#gmg,#docov,#c44,.ov"))return false;return true}catch(e){return false}}
+function bnUpdate(){let el=document.getElementById("bnav");
+ const ok=eligible()&&!focusIn,h=document.documentElement;
+ h.classList.toggle("c44-bnp",ok);
+ if(!ok){if(el)el.hidden=true;h.classList.remove("c44-bn");return}
+ if(!el){el=document.createElement("div");el.id="bnav";document.body.appendChild(el)}
+ el.hidden=false;const html=bnHTML();if(el.__h!==html){el.innerHTML=html;el.__h=html}
+ el.classList.toggle("hid",bnHid);h.classList.toggle("c44-bn",!bnHid)}
+function sheet(open){let s=document.getElementById("bsh");
+ if(!open){if(s)s.hidden=true;return}
+ if(!s){s=document.createElement("div");s.id="bsh";document.body.appendChild(s)}
+ const used=new Set(C().bs);let h='<div class="bsp"><b>كل الأقسام</b><div class="bsg">';
+ tilesList().forEach(t=>{if(!used.has(tid(t))){h+='<button type="button" data-a="'+t[0]+'"'+(t[1]?' data-v="'+t[1]+'"':"")+'><i>'+t[2]+'</i>'+t[3].replace(/<[^>]*>/g,"")+'</button>'}});
+ try{if(!HD("tools"))h+='<button type="button" data-a="gmush"><i>📖</i>المصحف</button><button type="button" data-a="tlopen"><i>🧰</i>الأدوات</button>';if(!HD("qib"))h+='<button type="button" data-a="qibla"><i>🧭</i>القبلة</button>'}catch(e){}
+ h+='<button type="button" data-b44="cust"><i>🎨</i>تخصيص الواجهة</button></div></div>';
+ s.innerHTML=h;s.hidden=false}
+
+/* ---------- 5) إخفاء عند التمرير ---------- */
+let ly=0,tmr=0;
+const keepTop=()=>!!document.querySelector("#sbar .sbar.bad,#sbar .sbar.warn");
+function setHide(v){document.documentElement.classList.toggle("c44-hide",v)}
+addEventListener("scroll",()=>{const y=window.scrollY||document.documentElement.scrollTop||0,dy=y-ly;ly=y;const c=C();
+ if(c.ht){if(y<80||dy<-6)setHide(false);else if(dy>6&&y>120&&!keepTop())setHide(true)}else setHide(false);
+ if(c.bn&&dy!==0){if(!bnHid){bnHid=true;bnUpdate()}clearTimeout(tmr);tmr=setTimeout(()=>{bnHid=false;bnUpdate()},380)}},{passive:true});
+document.addEventListener("focusin",e=>{if(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&!e.target.closest("#c44")){focusIn=true;bnUpdate()}});
+document.addEventListener("focusout",()=>{setTimeout(()=>{const a=document.activeElement;focusIn=!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.closest("#c44"));bnUpdate()},60)});
+
+/* ---------- 6) نافذة التخصيص ---------- */
+const EMO=["✍️","📝","📖","📚","🕌","☪️","🌙","⭐","🏠","📋","✅","🧾","🔁","📊","🗓️","👥","👨‍🎓","💳","💰","🖨️","⚙️","🎨","🔔","📞","🧭","🏆","🎯","❤️"];
+const seg=(k,opts,cur)=>'<div class="sg">'+opts.map(([v,l])=>'<button type="button" data-b44="set" data-k="'+k+'" data-v="'+v+'" class="'+(String(cur)===String(v)?"on":"")+'">'+l+'</button>').join("")+'</div>';
+function drawC(keep){let o=document.getElementById("c44");const first=!o;if(!o){o=document.createElement("div");o.id="c44";document.body.appendChild(o)}
+ const top=o.scrollTop,c=C(),X=SX(),T=X.TILES;
+ const tl=T.map((t,i)=>'<div class="c4tl"><span class="nm">'+t[3].replace(/<[^>]*>/g,"")+(hidden(t)?" (مخفي)":"")+'</span><input data-b44="emo" data-k="'+tid(t)+'" value="'+t[2]+'" maxlength="8" aria-label="رمز"><select data-b44="emosel" data-k="'+tid(t)+'" aria-label="اختيار رمز"><option value="">رموز</option>'+EMO.map(e=>'<option>'+e+'</option>').join("")+'</select><button type="button" class="btn sm" data-b44="up" data-k="'+tid(t)+'"'+(i===0?" disabled":"")+'>▲</button><button type="button" class="btn sm" data-b44="dn" data-k="'+tid(t)+'"'+(i===T.length-1?" disabled":"")+'>▼</button></div>').join("");
+ const slot=i=>'<div class="c4r"><span>الخانة '+(i+1)+'</span><select class="c4sl" data-b44="slot" data-i="'+i+'">'+'<option value="">— بلا —</option>'+T.filter(t=>!hidden(t)).map(t=>'<option value="'+tid(t)+'"'+(c.bs[i]===tid(t)?" selected":"")+'>'+t[2]+" "+t[3].replace(/<[^>]*>/g,"")+'</option>').join("")+'</select></div>';
+ o.innerHTML='<div class="c4t"><b>🎨 تخصيص الواجهة</b><button type="button" class="btn sm" data-b44="close">✕ إغلاق</button></div><div class="c4b">'+
+ '<div class="c4s"><b>معاينة</b><div class="smg c4pv" style="min-height:0">'+T.filter(t=>!hidden(t)).slice(0,4).map(t=>X.tile(t)).join("")+'</div></div>'+
+ '<div class="c4s"><b>شكل المربعات</b>'+
+ '<div class="c4r"><span>الحجم</span>'+seg("sz",[["s","صغير"],["m","متوسط"],["l","كبير"]],c.sz)+'</div>'+
+ '<div class="c4r"><span>الأعمدة</span>'+seg("cols",[[1,"1"],[2,"2"],[3,"3"]],c.cols)+'</div>'+
+ '<div class="c4r"><span>الشكل</span>'+seg("shape",[["r","مدوَّر"],["c","أيقونة دائرية"],["l","قائمة"],["s","حاد"]],c.shape)+'</div>'+
+ '<div class="c4r"><span>الأيقونة</span>'+seg("ico",[["c","ملوّنة"],["m","أحادية"],["n","بلا"]],c.ico)+'</div>'+
+ '<div class="c4r"><span>الألوان</span>'+seg("col",[["o","الأصلي"],["m","متعدد"],["s","موحّد"]],c.col)+'</div></div>'+
+ '<div class="c4s"><b>ترتيب الأقسام ورموزها</b><div class="date" style="margin:0 0 6px">▲ ▼ لتغيير الترتيب. اكتب أي رمز في الخانة أو اختر من «رموز».</div>'+tl+'</div>'+
+ '<div class="c4s"><b>الأشرطة</b>'+
+ '<label class="c4c"><input type="checkbox" data-b44="chk" data-k="bn"'+(c.bn?" checked":"")+'> الشريط السفلي (يختفي أثناء التمرير ويظهر عند التوقف)</label>'+
+ '<label class="c4c"><input type="checkbox" data-b44="chk" data-k="ht"'+(c.ht?" checked":"")+'> إخفاء الشريط العلوي عند التمرير للأسفل (يظهر عند التمرير للأعلى)</label>'+
+ '<div class="date" style="margin:6px 0 2px">أقسام الشريط السفلي (الرئيسية و«المزيد» ثابتتان):</div>'+slot(0)+slot(1)+slot(2)+'</div>'+
+ '<button type="button" class="btn" data-b44="reset" style="width:100%;margin-top:6px">إعادة كل شيء كما كان</button></div>';
+ if(keep)o.scrollTop=top}
+function openC(){sheet(false);drawC(false);bnUpdate()}
+function closeC(){const o=document.getElementById("c44");if(o)o.remove();bnUpdate()}
+function refresh(){applyC();try{render()}catch(e){}drawC(true);bnUpdate()}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-b44]");
+ if(!b){const s=document.getElementById("bsh");if(s&&!s.hidden&&e.target===s)sheet(false);
+  const n=e.target.closest&&e.target.closest("#bsh [data-a]");if(n)setTimeout(()=>sheet(false),0);
+  if(e.target.closest&&e.target.closest("#bnav [data-a]"))setTimeout(bnUpdate,60);return}
+ const a=b.dataset.b44,k=b.dataset.k,c=C();
+ if(a==="more"){e.stopPropagation();sheet(true);return}
+ if(a==="cust"){e.stopPropagation();openC();return}
+ if(a==="close"){closeC();return}
+ if(a==="set"){c[k]=k==="cols"?+b.dataset.v:b.dataset.v;save();refresh();return}
+ if(a==="up"||a==="dn"){const ids=SX().TILES.map(tid),i=ids.indexOf(k),j=a==="up"?i-1:i+1;if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];c.order=ids;save();refresh();return}
+ if(a==="reset"){if(confirm("إعادة الواجهة كما كانت (الترتيب والرموز والأشكال والأشرطة)؟")){UI.c44=null;save();refresh()}return}
+},true);
+document.addEventListener("change",e=>{const b=e.target.closest&&e.target.closest("[data-b44]");if(!b)return;const a=b.dataset.b44,k=b.dataset.k,c=C();
+ if(a==="emo"){c.emo=c.emo||{};const v=b.value.trim();if(v)c.emo[k]=v;else delete c.emo[k];save();refresh()}
+ else if(a==="emosel"){if(b.value){c.emo=c.emo||{};c.emo[k]=b.value;save();refresh()}}
+ else if(a==="chk"){c[k]=b.checked;save();if(k==="ht")setHide(false);bnHid=false;refresh()}
+ else if(a==="slot"){const i=+b.dataset.i,bs=c.bs.slice();while(bs.length<3)bs.push("");bs[i]=b.value;c.bs=bs.filter(Boolean).filter((v,j,arr)=>arr.indexOf(v)===j);save();refresh()}
+});
+/* زر الرجوع يغلق النوافذ أولاً */
+try{const hb=window.hqBack;if(typeof hb==="function")window.hqBack=function(){const o=document.getElementById("c44");if(o){closeC();return true}const s=document.getElementById("bsh");if(s&&!s.hidden){sheet(false);return true}return hb.apply(this,arguments)}}catch(e){}
+
+/* ---------- 7) الرئيسية: ترتيب المربعات + زر التخصيص ---------- */
+try{const X=SX();if(X){
+ const oh=X.SCR.home;
+ X.SCR.home=function(){try{if(UI.role!=="mgr")applyOrder()}catch(e){}
+  const h=oh.apply(this,arguments);
+  if(h.indexOf('data-v="follow"')<0)return h;
+  const btn='<button type="button" class="hib" data-b44="cust" aria-label="تخصيص الواجهة"><i>🎨</i><small>تخصيص</small></button>';
+  const k=h.lastIndexOf('<div class="hico">');
+  if(k>=0){const e=h.indexOf("</div>",k);return h.slice(0,e)+btn+h.slice(e)}
+  return h.replace(/<\/div>\s*$/,'<div class="hico">'+btn+'</div></div>')}}}catch(e){}
+
+applyC();
+try{bnUpdate()}catch(e){}
+setInterval(()=>{try{bnUpdate()}catch(e){}},1500);
+})();
 </script>
 </body></html>
