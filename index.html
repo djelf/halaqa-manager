@@ -3471,7 +3471,7 @@ function buildReport(){
   let sk=0;try{sk=streak(s)}catch(e){}
   const pd=s.pay&&s.pay[nm];
   return{i:s.id,n:dn(s),g:s.grp||"",ph:s.phone||"",wa:s.wa||"",ab,lt,sk,lp,hn,hl,pay:pd?(typeof pd==="string"?pd:"1"):"",ex:exempt(s)?1:0}});
- return{k:"HQR1",v:1,tn:(SCH().tn||"").trim(),made:new Date().toISOString(),from,to,nm,pf:M.pf,pt:M.pt,amt:M.amount,gs:groupsInfo(),hol:HOL.filter(o=>o.src!=="mgr").map(o=>({from:o.from,to:o.to,name:o.name})),st,act:Object.keys(act).sort()}}
+ return{k:"HQR1",v:1,tn:(SCH().tn||"").trim(),made:new Date().toISOString(),from,to,nm,pf:M.pf,pt:M.pt,amt:M.amount,gs:groupsInfo(),hol:HOL.filter(o=>o.src!=="mgr").map(o=>({from:o.from,to:o.to,name:o.name})),st,act:Object.keys(act).sort(),rq:Object.assign({},SCH().rqDone||{})}}
 window.hqBuildReport=buildReport;
 function rptScr(){const X_=X(),bb=X_.backBar(),gs=groupsInfo();
  const sel=(a,v,cur,opts)=>'<select data-a="'+a+'" data-v="'+esc(v)+'">'+opts.map(o=>'<option value="'+o[0]+'"'+(String(cur)===String(o[0])?" selected":"")+'>'+o[1]+'</option>').join("")+'</select>';
@@ -3599,7 +3599,7 @@ async function restoreBackup(){ownerOk();const r=await api("/rest/v1/backups?sel
 async function pullReports(){if(!logged()||CL().role!=="manager")return 0;const rows=await api("/rest/v1/reports?select=teacher_id,tn,made,data");const s=APP.school=APP.school||{};s.mg=s.mg||{rep:{},calls:{},ta:{}};let n=0;
  (rows||[]).forEach(x=>{const d=x.data;if(!d||d.k!=="HQR1"||!d.tn)return;d.tid=x.teacher_id;const o=s.mg.rep[d.tn];if(!o||String(o.made)<=String(d.made)){s.mg.rep[d.tn]=d;n++}});
  if(n)saveApp();CL().lastPull=Date.now();saveUI();return n}
-window.hqApi=api;window.hqUid=()=>CL().uid;window.hqCloudRole=()=>CL().role;
+window.hqApi=api;window.hqSendReport=sendReport;window.hqUid=()=>CL().uid;window.hqCloudRole=()=>CL().role;
 window.hqCloud={pull:async()=>{try{const n=await pullReports();setMsg("تم التحديث من السحابة ("+n+" تقرير)")}catch(e){setMsg("تعذّر التحديث: "+e.message)}},logged,hasCfg,backup:async()=>{try{await sendBackup();return true}catch(e){return false}}};
 const fire=(a,v)=>{const b=document.createElement("button");b.dataset.a=a;if(v!==undefined)b.dataset.v=v;b.style.display="none";document.body.appendChild(b);b.click();b.remove()};
 /* ---------- المزامنة التلقائية ---------- */
@@ -4910,6 +4910,290 @@ new MutationObserver(tidy).observe(document.body,{childList:true,subtree:true});
   return h+'<div class="pnl2"><b>📄 استمارة التسجيل والقصاصات</b><div class="date">طباعة مباشرة بلا تصفية.</div><div class="seg" style="flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-b45p="blank">📄 استمارة فارغة</button><button type="button" class="btn" data-b45p="slipsun">✂ قصاصات من لم يدفع</button><button type="button" class="btn" data-b45p="slipsall">✂ قصاصات الجميع</button></div></div>'}}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-b45p]");if(!b)return;e.stopPropagation();e.preventDefault();const a=b.dataset.b45p;
  if(a==="blank"&&window.hq42blank)window.hq42blank();else if(window.hq42slips)window.hq42slips(a==="slipsun"?"un":"all")},true);
+})();
+
+</script>
+<script>
+/* ===== v46: إعدادات الصلاة + جدول توقيت الأفواج (لكل معلم/فوج/يوم) + نموذج البداية + طلبات المدير للمعلم ===== */
+(function(){
+"use strict";
+const X=()=>window.SMX,isMgr=()=>UI.role==="mgr";
+const SCH=()=>{APP.school=APP.school||{};return APP.school};
+const MG=()=>{const s=SCH();s.mg=s.mg||{};s.mg.rep=s.mg.rep||{};return s.mg};
+const PLN=()=>{const m=MG();m.plan=m.plan||{hol:[],days:{}};return m.plan};
+const U6=()=>{if(!UI.m46||typeof UI.m46!=="object")UI.m46={};return UI.m46};
+const E=s=>esc(s);
+const NKf=x=>(window.hqNK?window.hqNK(x):String(x||"").trim());
+const rid=()=>Math.random().toString(36).slice(2,9);
+const nowM=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const DS=["أحد","اثنين","ثلاثاء","أربعاء","خميس","جمعة","سبت"];
+const gDays=r=>{const a=(r||[]).slice().sort();return a.length?a.map(i=>DAYS[i]).join(" · "):"—"};
+
+/* ============ 1) إعدادات الصلاة ============ */
+/* إعداد «عدد الأخطاء...» كان مدسوسًا داخل «لوحة المواقيت»: ننقله إلى «المزايا» ثم نحذف اللوحة */
+{const o=window.featHTML;if(typeof o==="function")window.featHTML=function(){const h=o.apply(this,arguments);
+ try{const d=document.createElement("div");d.innerHTML=h;const T=c=>((c.querySelector("b,summary")||c).textContent||"").trim();
+  const p=[...d.children].find(c=>/^لوحة المواقيت/.test(T(c)));
+  if(p){const w=p.querySelector("#wmmax"),row=w&&w.closest(".row"),f=[...d.children].find(c=>/^المزايا/.test(T(c)));
+   if(row&&f)(f.querySelector(".fdb")||f).appendChild(row);p.remove()}
+  return d.innerHTML}catch(e){return h}}}
+/* «تنبيه الإقامة» ← «الإقامة» ومعه خيار إظهار الإقامة؛ «الصلاة على الهاتف» ← «الصامت وقت الصلاة»؛ «إشعار الساعة» بلا «للتطبيق فقط» */
+{const o=window.prAlertHTML;if(typeof o==="function")window.prAlertHTML=function(){const h=o.apply(this,arguments);if(!h)return h;
+ try{const d=document.createElement("div");d.innerHTML=h;
+  d.querySelectorAll(".panel").forEach(p=>{const b=p.querySelector(":scope>b");if(!b)return;const t=b.textContent.trim();
+   if(t==="تنبيه الإقامة"){b.textContent="الإقامة";p.insertAdjacentHTML("beforeend",'<label class="chkrow"><input type="checkbox" data-a="showiq"'+(UI.showiq?" checked":"")+'> إظهار وقت الإقامة بجانب كل صلاة (في لوحة المواقيت)</label>')}
+   else if(/^الصلاة على الهاتف/.test(t))b.textContent="الصامت وقت الصلاة";
+   else if(/^إشعار الساعة/.test(t)){b.textContent="إشعار الساعة";b.insertAdjacentHTML("afterend",'<div class="date" style="margin:2px 0 6px">ملاحظة: يعمل هذا الإشعار في تطبيق الأندرويد فقط.</div>')}});
+  return d.innerHTML}catch(e){return h}}}
+/* قائمة مربعات الصلاة: بلا «إعدادات عامة»، والقبلة في الأسفل */
+{const o=window.setHTML;if(typeof o==="function")window.setHTML=function(){const h=o.apply(this,arguments);
+ if(V.tab!=="set"||V.sg!=="pray"||V.sg2)return h;
+ try{const d=document.createElement("div");d.innerHTML=h;const g=d.querySelector(".smg");if(!g)return h;
+  const bt=v=>g.querySelector('.smt[data-v="'+v+'"]');
+  const m=bt("الصلاة");if(m)m.remove();const w=bt("لوحة المواقيت");if(w)w.remove();
+  const ic=bt("الإقامة");if(ic&&ic.querySelector("i"))ic.querySelector("i").textContent="🔔";
+  const q=bt("القبلة");if(q)g.appendChild(q);
+  return d.innerHTML}catch(e){return h}}}
+/* شاشة الدخول: الضغط على بطاقة المواقيت يفتح إعدادات الصلاة */
+{const g=window.gateHTML;if(typeof g==="function")window.gateHTML=function(){const h=g.apply(this,arguments);
+ return h.replace('<div class="gpt">','<div class="gpt" data-g46="pray" role="button" tabindex="0" style="cursor:pointer">').replace('🕌 مواقيت الصلاة اليوم</div>','🕌 مواقيت الصلاة اليوم <small style="font-weight:400;color:var(--muted)">· اضغط للإعدادات</small></div>')}}
+document.addEventListener("click",e=>{const c=e.target.closest&&e.target.closest("[data-g46=pray]");if(!c)return;e.stopPropagation();e.preventDefault();
+ V.gate=false;V.tab="set";V.sg="pray";V.sg2=null;try{X().SM.scr="home"}catch(_){}render();try{window.scrollTo(0,0)}catch(_){}},true);
+
+/* ============ 2) جدول الأفواج ============ */
+const R=(d,f,t)=>({d,k:"c",f,t}),P_=d=>({d,k:"p"});
+const TPL={
+ m_f1:()=>[R([5,6,2],"13:00","14:30"),P_([5,6])],
+ m_prepA:()=>[R([5,6],"09:00","11:30"),R([2],"13:00","14:30")],
+ m_prepS:()=>[R([5,6],"13:00","16:00"),R([2],"14:30","16:00")],
+ m_ev:()=>[P_([0,1,2,3,4])],
+ f_f1:()=>[R([5,6],"08:30","11:00"),R([2],"14:30","15:30")],
+ f_f2:()=>[R([5,6],"14:30","17:00"),R([2],"15:30","16:30")]};
+const G_=(n,cat,t)=>({n,cat,r:TPL[t]()});
+function schoolTT(){const o={};const add=(n,g)=>{o[NKf(n)]={n,g}};
+ add("فؤاد",[G_("فوج 1","m","m_f1")]);add("محمد",[G_("فوج 1","m","m_f1")]);
+ add("أحمد",[G_("فوج 1","m","m_f1"),G_("تحضيري","m","m_prepA"),G_("فوج 2","m","m_ev")]);
+ add("شريف",[G_("فوج 1","m","m_f1"),G_("تحضيري","m","m_prepS"),G_("فوج 2","m","m_ev")]);
+ add("بولرباح",[G_("فوج 1","m","m_ev")]);
+ ["شتوح","بومهيريز","توماتية","سعيدي","واصل","عويسي"].forEach(n=>add(n,[G_("فوج 1","f","f_f1"),G_("فوج 2","f","f_f2")]));
+ return o}
+window.hqSchoolTT=schoolTT;
+function rowWin(d,r){const Pp=ptc();if(r.k==="p"){const t=ptDay(d,Pp);if(!isFinite(t.mag)||!isFinite(t.isha))return null;return{mag:t.mag,isha:t.isha,s:t.mag+(+Pp.st||0),e:t.isha-(+Pp.en||0)}}
+ const a=tmin(r.f),b=tmin(r.t);if(a==null||b==null||b<=a)return null;return{mag:null,isha:null,s:a,e:b}}
+/* حصص الفوج: قد تكون له حصتان في اليوم الواحد؛ نُرجع الجارية أو القادمة */
+{const o=window.sessWin;if(typeof o==="function")window.sessWin=function(d,g){
+ if(g&&Array.isArray(g.sch)&&g.sch.length){try{const dow=new Date(d+"T12:00:00").getDay(),ws=[];
+  g.sch.forEach(r=>{if((r.d||[]).includes(dow)){const w=rowWin(d,r);if(w)ws.push(w)}});
+  if(!ws.length)return null;ws.sort((a,b)=>a.s-b.s);
+  if(d===TODAY){const nm=nowM(),c=ws.find(w=>nm>=w.s&&nm<=w.e);if(c)return c;const n=ws.find(w=>w.s>nm);return n||ws[ws.length-1]}
+  return ws[0]}catch(e){}}
+ return o.apply(this,arguments)}}
+const schText=g=>(g.sch||[]).map(r=>gDays(r.d)+": "+(r.k==="p"?"بين المغرب والعشاء":(r.f||"")+" ← "+(r.t||""))).join("<br>");
+/* في إعدادات الفوج: إن كان له جدول من الإدارة نعرضه مع زر الإلغاء */
+{const o=window.gtmHTML;if(typeof o==="function")window.gtmHTML=function(g){
+ if(g&&Array.isArray(g.sch)&&g.sch.length)return'<div class="pnl2"><b>🗓 جدول الإدارة لهذا الفوج</b><div class="date" style="line-height:1.9">'+schText(g)+'</div><button type="button" class="btn sm" data-b46="schoff" data-id="'+E(g.id)+'" style="margin-top:6px">استعمال إعداداتي بدل جدول الإدارة</button></div>';
+ return o.apply(this,arguments)}}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest('[data-b46="schoff"]');if(!b)return;e.stopPropagation();e.preventDefault();
+ const g=APP.groups.find(x=>x.id===b.dataset.id);if(g){delete g.sch;saveApp();toast("صار توقيت الفوج حسب إعداداتك");render()}},true);
+/* أي تعديل يدوي للتوقيت يُلغي الجدول الجاهز */
+document.addEventListener("change",e=>{const t=e.target,a=t&&t.dataset&&(t.dataset.a||"");if(!/^(gtm|gtf|gtt|gu)$/.test(a)&&!(t&&t.dataset&&t.dataset.gdt))return;
+ const g=APP.groups.find(x=>x.id===t.dataset.id);if(g&&g.sch){delete g.sch;saveApp()}},true);
+
+/* --- المعلم: تنزيل الجدول وتطبيقه --- */
+const myNames=()=>[SCH().pn46,SCH().tn].filter(Boolean).map(NKf);
+function myTT(){const tt=SCH().planTt;if(!tt)return null;const me=myNames();if(!me.length)return null;
+ for(const k of Object.keys(tt)){const kt=k.split(" ");for(const m of me){if(m===k||m.split(" ").some(w=>kt.includes(w)&&w.length>2))return tt[k]}}return null}
+const ttHash=t=>{try{return JSON.stringify(t.g).length+":"+JSON.stringify(t.g).split("").reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7)}catch(e){return"0"}};
+function applyTT(T){let made=0,upd=0;(T.g||[]).forEach(G=>{
+  let g=(APP.groups||[]).find(x=>NKf(x.name)===NKf(G.n));
+  const days=[...new Set((G.r||[]).flatMap(r=>r.d||[]))].sort();
+  if(!g){g={id:"g"+Date.now().toString(36)+rid().slice(0,2),name:G.n,days:days.slice()};APP.groups.push(g);made++}else upd++;
+  g.sch=JSON.parse(JSON.stringify(G.r||[]));g.days=days.slice();if(G.cat&&!g.cat)g.cat=G.cat;g.tm="";});
+ SCH().ttHash=ttHash(T);saveApp();return{made,upd}}
+function ttPending(){if(isMgr())return null;const T=myTT();if(!T)return null;return SCH().ttHash===ttHash(T)?null:T}
+
+/* --- جلب الخطة (جداول + طلبات) --- */
+let pT=0;
+async function refreshPlan(force){if(isMgr()||!(window.hqCloud&&window.hqCloud.logged()))return;if(!force&&Date.now()-pT<60000)return;pT=Date.now();
+ try{if(!SCH().pn46){const p=await window.hqApi("/rest/v1/profiles?select=name&id=eq."+window.hqUid());if(p&&p[0]&&p[0].name){SCH().pn46=p[0].name;saveApp()}}}catch(e){}
+ try{await window.hqApi("/rest/v1/school_plan?select=data&id=eq.1")}catch(e){}}
+{const o=window.hqApi;if(typeof o==="function")window.hqApi=async function(path,opt){
+ if(/school_plan/.test(String(path))&&opt&&opt.b&&opt.b.data&&isMgr()){const p=PLN();if(p.tt)opt.b.data.tt=p.tt;if(p.rq)opt.b.data.rq=p.rq}
+ const r=await o.apply(this,arguments);
+ try{if(/school_plan/.test(String(path))&&!(opt&&opt.m&&opt.m!=="GET")&&Array.isArray(r)&&r[0]&&r[0].data&&!isMgr()){const d=r[0].data,S=SCH();
+   const a=JSON.stringify(S.planTt||null),b=JSON.stringify(d.tt||null),c=JSON.stringify(S.planRq||null),e=JSON.stringify(d.rq||null);
+   if(a!==b){S.planTt=d.tt||null}if(c!==e){S.planRq=d.rq||[]}
+   if(a!==b||c!==e){saveApp();setTimeout(()=>{try{render()}catch(_){}},50)}}}catch(e){}
+ return r}}
+setTimeout(()=>refreshPlan(true),9000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(()=>refreshPlan(false),2500)});
+
+/* --- المدير: محرر جداول الأفواج --- */
+function ttEd(){const p=PLN(),tt=p.tt||{},u=U6(),keys=Object.keys(tt);if(!u.tk||!tt[u.tk])u.tk=keys[0]||"";
+ const T=tt[u.tk];
+ const dayChips=(gi,ri,r)=>DS.map((n,i)=>'<button type="button" class="d46'+((r.d||[]).includes(i)?" on":"")+'" data-b46="day" data-gi="'+gi+'" data-ri="'+ri+'" data-d="'+i+'">'+n+'</button>').join("");
+ const rowH=(gi,ri,r)=>'<div class="r46"><div class="dd46">'+dayChips(gi,ri,r)+'</div><div class="row"><div style="flex:2 1 150px"><select data-b46="rk" data-gi="'+gi+'" data-ri="'+ri+'"><option value="c"'+(r.k!=="p"?" selected":"")+'>ساعات ثابتة</option><option value="p"'+(r.k==="p"?" selected":"")+'>بين المغرب والعشاء</option></select></div>'+
+   (r.k!=="p"?'<div><label>من</label><input type="time" data-b46="rf" data-gi="'+gi+'" data-ri="'+ri+'" value="'+E(r.f||"")+'"></div><div><label>إلى</label><input type="time" data-b46="rt" data-gi="'+gi+'" data-ri="'+ri+'" value="'+E(r.t||"")+'"></div>':"")+
+   '<button type="button" class="btn sm danger" data-b46="rdel" data-gi="'+gi+'" data-ri="'+ri+'" aria-label="حذف الصف">✕</button></div></div>';
+ const gH=(G,gi)=>'<div class="g46"><div class="row"><div style="flex:2 1 140px"><label>اسم الفوج</label><input data-b46="gn" data-gi="'+gi+'" value="'+E(G.n)+'"></div><div style="flex:1 1 110px"><label>الفئة</label><select data-b46="gc" data-gi="'+gi+'">'+[["m","ذكور"],["f","إناث"],["k","ذكور <12"],["g","بنات <12"]].map(x=>'<option value="'+x[0]+'"'+(G.cat===x[0]?" selected":"")+'>'+x[1]+'</option>').join("")+'</select></div><button type="button" class="btn sm danger" data-b46="gdel" data-gi="'+gi+'" aria-label="حذف الفوج">🗑</button></div>'+
+   (G.r||[]).map((r,ri)=>rowH(gi,ri,r)).join("")+'<button type="button" class="btn sm" data-b46="radd" data-gi="'+gi+'">＋ صف توقيت</button></div>';
+ return'<div class="pnl2 m46"><b>📅 جداول الأفواج لكل معلم</b><div class="date">لكل فوج صفوف: أيام + ساعات ثابتة أو «بين المغرب والعشاء». قد يكون للفوج حصتان في اليوم (صفّان). يصل المعلم جدولُه عند دخوله بحسابه، فيظهر له زر «تطبيق».</div>'+
+  (keys.length?'<select data-b46="tsel" aria-label="المعلم">'+keys.map(k=>'<option value="'+E(k)+'"'+(k===u.tk?" selected":"")+'>'+E(tt[k].n)+'</option>').join("")+'</select>':'<div class="empty" style="padding:8px">لا جداول بعد.</div>')+
+  '<div class="seg" style="flex-wrap:wrap;margin:6px 0"><button type="button" class="btn sm" data-b46="seed">'+(keys.length?"↻ إضافة المعلمين الجاهزين من جدول المدرسة":"⬇ تحميل جدول المدرسة الجاهز")+'</button></div>'+
+  '<div class="row"><div><input data-b46="tnew" placeholder="اسم معلم جديد (كما في حسابه)" style="min-width:150px"></div><button type="button" class="btn sm" data-b46="tadd">＋ معلم</button>'+(T?'<button type="button" class="btn sm danger" data-b46="tdel">🗑 حذف جدول المعلم</button>':"")+'</div>'+
+  (T?'<div class="date" style="margin:8px 0 2px"><b>'+E(T.n)+'</b></div>'+(T.g||[]).map(gH).join("")+'<button type="button" class="btn sm" data-b46="gadd">＋ فوج</button>':"")+
+  '<div style="margin-top:10px"><button type="button" class="btn" data-b46="tpush">📤 إرسال الجداول للمعلمين</button><div class="date" id="m46msg" style="margin-top:4px">'+E(U6().msg||"")+'</div></div></div>'}
+{const SX=X(),o=SX.SCR.m40;if(typeof o==="function")SX.SCR.m40=function(){const h=o.apply(this,arguments);const k='<div class="pnl2"><b>عطلة جديدة</b>';return h.indexOf(k)>=0?h.replace(k,ttEd()+rqPanel()+k):h}}
+async function pushPlan(){const p=PLN();p.dirty=1;saveApp();if(!(window.hqCloud&&window.hqCloud.logged())){U6().msg="حُفظ هنا، ويصل المعلمين بعد الدخول بحساب المدير.";render();return}
+ try{await window.hqApi("/rest/v1/school_plan?on_conflict=id",{m:"POST",h:{Prefer:"resolution=merge-duplicates,return=minimal"},b:{id:1,data:{hol:p.hol||[],days:p.days||{}},updated:new Date().toISOString()}});delete p.dirty;saveApp();U6().msg="✔ أُرسل، ويصل المعلمين عند اتصالهم."}catch(e){U6().msg="لم يُرسل بعد: "+e.message}render()}
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-b46]");if(!b||!isMgr())return;const a=b.dataset.b46,p=PLN(),u=U6();p.tt=p.tt||{};const T=p.tt[u.tk],gi=+b.dataset.gi,ri=+b.dataset.ri;
+ const ed=()=>{e.stopPropagation();e.preventDefault()};
+ if(a==="seed"){ed();const s=schoolTT();Object.keys(s).forEach(k=>{if(!p.tt[k])p.tt[k]=s[k]});u.tk=u.tk||Object.keys(p.tt)[0];saveApp();render()}
+ else if(a==="tadd"){ed();const v=((document.querySelector('[data-b46=tnew]')||{}).value||"").trim();if(!v){toast("اكتب اسم المعلم",true);return}const k=NKf(v);if(!p.tt[k])p.tt[k]={n:v,g:[{n:"فوج 1",cat:"m",r:[]}]};u.tk=k;saveApp();render()}
+ else if(a==="tdel"){ed();if(!confirm("حذف جدول هذا المعلم؟"))return;delete p.tt[u.tk];u.tk="";if(!Object.keys(p.tt).length)delete p.tt;saveApp();render()}
+ else if(a==="gadd"&&T){ed();T.g.push({n:"فوج "+(T.g.length+1),cat:(T.g[0]&&T.g[0].cat)||"m",r:[]});saveApp();render()}
+ else if(a==="gdel"&&T){ed();if(!confirm("حذف الفوج من الجدول؟"))return;T.g.splice(gi,1);saveApp();render()}
+ else if(a==="radd"&&T){ed();T.g[gi].r.push({d:[],k:"c",f:"13:00",t:"14:30"});saveApp();render()}
+ else if(a==="rdel"&&T){ed();T.g[gi].r.splice(ri,1);saveApp();render()}
+ else if(a==="day"&&T){ed();const r=T.g[gi].r[ri],d=+b.dataset.d;r.d=r.d||[];const i=r.d.indexOf(d);if(i>=0)r.d.splice(i,1);else r.d.push(d);r.d.sort();saveApp();render()}
+ else if(a==="tpush"){ed();await pushPlan()}
+},true);
+document.addEventListener("change",e=>{const t=e.target,a=t&&t.dataset&&t.dataset.b46;if(!a||!isMgr())return;const p=PLN(),u=U6(),T=(p.tt||{})[u.tk],gi=+t.dataset.gi,ri=+t.dataset.ri;
+ if(a==="tsel"){e.stopPropagation();u.tk=t.value;render();return}
+ if(!T)return;const G=T.g[gi],r=G&&G.r[ri];
+ if(a==="gn"&&G){e.stopPropagation();G.n=t.value.trim()||G.n;saveApp()}
+ else if(a==="gc"&&G){e.stopPropagation();G.cat=t.value;saveApp()}
+ else if(a==="rk"&&r){e.stopPropagation();r.k=t.value;if(r.k==="c"){r.f=r.f||"13:00";r.t=r.t||"14:30"}saveApp();render()}
+ else if(a==="rf"&&r){e.stopPropagation();r.f=t.value;saveApp()}
+ else if(a==="rt"&&r){e.stopPropagation();r.t=t.value;saveApp()}
+},true);
+/* ملخص الشريط العلوي للمدير من الجداول: حصص اليوم (حتى اثنتين) */
+function ttToday(){const tt=PLN().tt;if(!tt)return[];const dow=new Date(TODAY+"T12:00:00").getDay(),m=new Map();
+ Object.values(tt).forEach(T=>(T.g||[]).forEach(G=>(G.r||[]).forEach(r=>{if(!(r.d||[]).includes(dow))return;const w=rowWin(TODAY,r);if(!w)return;const k=Math.round(w.s)+"-"+Math.round(w.e);if(!m.has(k))m.set(k,{w,p:r.k==="p"})})));
+ return[...m.values()].sort((a,b)=>a.w.s-b.w.s)}
+function ttBar(L){const nm=prNow(ptc()).nm,live=L.filter(x=>nm<=x.w.e),use=(live.length?live:L.slice(-2)).slice(0,2);
+ const txt=w=>nm<w.s?"تبدأ بعد "+sbf(w.s-nm):nm<=w.e?"تنتهي بعد "+sbf(w.e-nm):"انتهت";
+ return'<div class="sbar">'+use.map(x=>'<span><b>'+(x.p?"المغرب–العشاء":hm(x.w.s)+"–"+hm(x.w.e))+':</b> '+txt(x.w)+'</span>').join("")+'<button class="btn sm" data-a="ptview">عرض الصلوات</button></div>'}
+{const o=window.sbHTML;if(typeof o==="function")window.sbHTML=function(){if(!isMgr()||!PLN().tt)return o.apply(this,arguments);
+ try{const Pp=ptc();if(!Pp.on)return"";const L=ttToday();if(!L.length)return o.apply(this,arguments);
+  if(ptMode()==="pr"){let h=prHTML(Pp,false).replace(/<button class="btn sm" data-a="ptview">[^<]*<\/button>/g,"");const i=h.indexOf("</div>");return i>=0?h.slice(0,i)+'<button class="btn sm" data-a="ptview">عرض الحصص</button>'+h.slice(i):h}
+  return ttBar(L)}catch(e){return o.apply(this,arguments)}}}
+{const o=window.ptOrder;if(typeof o==="function")window.ptOrder=function(){if(isMgr()&&PLN().tt&&FT("pray")&&ttToday().length)return["rem","pr"];return o.apply(this,arguments)}}
+
+/* --- المعلم: شريط «وصل جدول أفواجك» --- */
+function ttBanner(){const T=ttPending();if(!T)return"";return'<div class="pnl2 b46"><b>🗓 وصل جدول أفواجك من الإدارة</b><div class="date">'+(T.g||[]).map(G=>E(G.n)).join(" · ")+'</div><button type="button" class="btn sm" data-b46t="apply">تطبيق على أفواجي</button> <button type="button" class="btn sm" data-b46t="skip">لاحقًا</button></div>'}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-b46t]");if(!b)return;e.stopPropagation();e.preventDefault();const T=myTT();if(!T)return;
+ if(b.dataset.b46t==="apply"){const r=applyTT(T);toast("طُبّق جدولك: "+r.upd+" فوجًا محدَّثًا، "+r.made+" جديدًا ✔")}
+ else{SCH().ttHash=ttHash(T);saveApp()}
+ render()},true);
+
+/* ============ 3) نموذج البداية (اختياري) ============ */
+const SU_T={m:[["m_f1","فوج 1 (الجمعة والسبت والثلاثاء + مساء الجمعة والسبت)"],["m_prepA","تحضيري (صباح الجمعة والسبت)"],["m_ev","فوج مسائي (الأحد–الخميس بين المغرب والعشاء)"]],f:[["f_f1","فوج 1 (صباح الجمعة والسبت)"],["f_f2","فوج 2 (ظهر الجمعة والسبت)"]]};
+function suOpen(){if(document.getElementById("c46"))return;const d=document.createElement("div");d.id="c46";d.className="c46";
+ d.innerHTML='<div class="c46b" role="dialog" aria-label="إعداد البداية"><h3>مرحبًا بك 👋</h3><div class="date">هذه الخانات اختيارية، وتختصر عليك الإعداد. البريد وكلمة السر تُدخلهما لاحقًا في شاشة الدخول إلى حسابك.</div>'+
+ '<div class="row"><div><label>الاسم</label><input id="su_n" maxlength="30"></div><div><label>اللقب</label><input id="su_l" maxlength="30"></div></div>'+
+ '<label>الجنس</label><select id="su_s"><option value="">— غير محدّد —</option><option value="m">معلم (ذكور)</option><option value="f">معلمة (إناث)</option></select><div class="date">💡 اختيار الجنس يساعد على تحديد أوقات الأفواج تلقائيًا فتظهر لك الأوقات الافتراضية.</div>'+
+ '<label>عدد الأفواج</label><select id="su_c"><option value="0">—</option><option>1</option><option>2</option><option>3</option></select><div id="su_g"></div>'+
+ '<div class="seg" style="margin-top:10px"><button type="button" class="btn" id="su_ok">حفظ</button><button type="button" class="btn" id="su_no">تخطّي</button></div></div>';
+ document.body.appendChild(d);
+ const draw=()=>{const s=d.querySelector("#su_s").value,n=+d.querySelector("#su_c").value||0,box=d.querySelector("#su_g");
+  box.innerHTML=Array.from({length:n},(_,i)=>{const T=SU_T[s]||[];return'<div class="pnl2"><label>اسم الفوج '+(i+1)+'</label><input data-su="n'+i+'" value="'+E(T[i]?T[i][1].split(" (")[0]:"فوج "+(i+1))+'">'+(T.length?'<label>نوعه (يحدد التوقيت الافتراضي)</label><select data-su="t'+i+'">'+T.map((x,j)=>'<option value="'+x[0]+'"'+(j===i?" selected":"")+'>'+x[1]+'</option>').join("")+'</select>':'<div class="date">اختر الجنس لتظهر الأوقات الافتراضية.</div>')+'</div>'}).join("")};
+ d.querySelector("#su_s").onchange=draw;d.querySelector("#su_c").onchange=draw;
+ d.querySelector("#su_no").onclick=()=>{SCH().su46=1;saveApp();d.remove()};
+ d.querySelector("#su_ok").onclick=()=>{const g=id=>(d.querySelector(id)||{}).value||"",n=g("#su_n").trim(),l=g("#su_l").trim(),s=g("#su_s"),c=+g("#su_c")||0;
+  if(n||l)SCH().tn=(n+" "+l).trim();if(s){SCH().sx46=s;if(!SCH().gcat)SCH().gcat=s}
+  for(let i=0;i<c;i++){const nm=(d.querySelector('[data-su=n'+i+']')||{}).value||"فوج "+(i+1),tp=(d.querySelector('[data-su=t'+i+']')||{}).value;
+   const gr={id:"g"+Date.now().toString(36)+i,name:nm.trim(),days:[...APP.days],cat:s||""};
+   if(tp&&TPL[tp]){gr.sch=TPL[tp]();gr.days=[...new Set(gr.sch.flatMap(r=>r.d))].sort();gr.tm=""}
+   APP.groups.push(gr)}
+  SCH().su46=1;saveApp();d.remove();toast("تم الإعداد ✔");render()};
+ draw()}
+window.hqSetup46=suOpen;
+setTimeout(()=>{try{if(!isMgr()&&!SCH().su46&&!(APP.groups||[]).length&&!(window.students||[]).length&&!(window.hqCloud&&window.hqCloud.logged()))suOpen()}catch(e){}},3500);
+
+/* ============ 4) طلبات المدير للمعلم ============ */
+const RQK={edit:"تعديل ملف",mvg:"نقل إلى فوج آخر",mvt:"نقل إلى معلم آخر",del:"حذف"};
+function rqText(it){const d=it.d||{};
+ if(it.kind==="edit")return"تعديل ملف «"+it.sn+"»"+(d.n?" ← الاسم: "+d.n:"")+(d.ph?" ← الهاتف: "+d.ph:"")+(d.f?" ← الأب: "+d.f:"")+(d.gn?" ← الفوج: "+d.gn:"");
+ if(it.kind==="mvg")return"نقل «"+it.sn+"» إلى الفوج «"+(d.gn||"؟")+"»";
+ if(it.kind==="mvt")return"نقل «"+it.sn+"» إلى المعلم «"+(d.ton||"؟")+"»";
+ return"حذف «"+it.sn+"» من قائمتك"+(d.note?" — "+d.note:"")}
+/* المعلم: الطلبات المعلّقة */
+const myRq=()=>{const id=window.hqUid&&window.hqUid();if(!id)return[];const done=SCH().rqDone||{};return(SCH().planRq||[]).filter(x=>x.tid===id&&!done[x.id])};
+function rqBanner(){const n=myRq().length;if(!n)return"";return'<div class="pnl2 b46"><b>📨 '+(n===1?"طلب واحد":n+" طلبات")+' من المدير</b><div class="date">يحتاج موافقتك.</div><button type="button" class="btn sm" data-b46r="open">عرض الطلبات</button></div>'}
+{const SX=X();if(SX){const oh=SX.SCR.home;SX.SCR.home=function(){let h=oh.apply(this,arguments);if(isMgr())return h;const bn=ttBanner()+rqBanner();if(!bn)return h;const i=h.indexOf('<div class="smg"');return i>=0?h.slice(0,i)+bn+h.slice(i):h+bn};
+ SX.SCR.rq46=function(){const L=myRq();return'<div class="smw">'+SX.backBar()+'<div class="smh"><b>طلبات المدير</b></div>'+
+  '<div class="seg" style="margin:6px 0"><button type="button" class="btn sm" data-b46r="refresh">↻ تحديث</button></div>'+
+  (L.length?L.map(it=>'<div class="pnl2"><span class="pill">'+RQK[it.kind]+'</span><div style="margin:6px 0;line-height:1.7">'+E(rqText(it))+'</div><button type="button" class="btn sm" data-b46r="ok" data-id="'+E(it.id)+'">قبول ✔</button> <button type="button" class="btn sm danger" data-b46r="no" data-id="'+E(it.id)+'">رفض</button></div>').join(""):'<div class="empty">لا طلبات معلّقة.</div>')+'</div>'}}}
+async function doRq(it){const s=(window.students||students).find(x=>x.id===it.sid);if(!s)return"ok";const d=it.d||{};
+ if(it.kind==="edit"){if(d.n){const p=d.n.trim().split(/\s+/);s.last=p[0];s.first=p.slice(1).join(" ")}if(d.ph)s.phone=d.ph;if(d.f)s.father=d.f;if(d.g!==undefined&&d.g!==null&&d.g!=="__")s.grp=d.g;await save(s)}
+ else if(it.kind==="mvg"){s.grp=d.g||"";await save(s)}
+ else if(it.kind==="mvt"){s.tr={to:d.ton||"",date:TODAY,note:"بطلب من المدير"};await save(s)}
+ else if(it.kind==="del"){const t=await tpush({kind:"student",sid:s.id,name:dn(s),v:s});await coll.doc(s.id).delete()}
+ return"ok"}
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-b46r]");if(!b||isMgr())return;e.stopPropagation();e.preventDefault();const a=b.dataset.b46r;
+ if(a==="open"){X().SM.scr="rq46";render();return}
+ if(a==="refresh"){toast("جارٍ التحديث…");await refreshPlan(true);render();return}
+ const it=(SCH().planRq||[]).find(x=>x.id===b.dataset.id);if(!it)return;
+ if(a==="no"){if(!confirm("رفض الطلب؟"))return}
+ try{const res=a==="ok"?await doRq(it):"no";const S=SCH();S.rqDone=S.rqDone||{};S.rqDone[it.id]=res;const ks=Object.keys(S.rqDone);if(ks.length>150)ks.slice(0,ks.length-150).forEach(k=>delete S.rqDone[k]);saveApp();
+  toast(a==="ok"?"نُفّذ الطلب ✔":"رُفض الطلب");try{window.hqSendReport&&window.hqSendReport(true)}catch(_){}
+  if(!myRq().length)X().SM.scr="home";render()}catch(er){toast("تعذّر التنفيذ: "+(er.message||er),true)}},true);
+
+/* المدير: أزرار في بطاقة الطالب + قائمة الطلبات */
+const RS={m:"",key:""};
+const stat=it=>{const r=MG().rep[it.tk],v=r&&r.rq&&r.rq[it.id];return v==="ok"?'<span class="pill ok">✔ نفّذه المعلم</span>':v==="no"?'<span class="pill warn">✘ رفضه المعلم</span>':'<span class="pill lt">⏳ في انتظار موافقة المعلم</span>'};
+function rqPanel(){const L=(PLN().rq||[]);if(!L.length)return"";
+ return'<div class="pnl2"><b>📨 طلباتي إلى المعلمين</b>'+L.slice().reverse().slice(0,20).map(it=>'<div class="smrow" style="display:block;margin:6px 0"><div>'+E(it.tn||"")+' — '+E(rqText(it))+'</div>'+stat(it)+' <button type="button" class="btn sm" data-b46q="del" data-id="'+E(it.id)+'">إزالة</button></div>').join("")+'</div>'}
+function cardPanel(s){const L=(PLN().rq||[]).filter(x=>x.tk===s.key&&x.sid===s.i);const r=MG().rep[s.key];if(!r)return"";
+ const gs=(r.gs||[]).filter(g=>g.id!==s.g),o=(a,t)=>'<option value="'+E(a)+'">'+E(t)+'</option>';
+ const tl=Object.keys(MG().rep).filter(k=>k!==s.key).map(k=>({k,n:MG().rep[k].tn,id:MG().rep[k].tid})).filter(x=>x.id);
+ let f="";
+ if(RS.m==="edit")f='<div class="pnl2"><b>✏ طلب تعديل ملف</b><label>الاسم (اللقب ثم الاسم)</label><input id="rq_n" value="'+E(s.n)+'"><label>هاتف الولي</label><input id="rq_p" inputmode="tel" value="'+E(s.ph||"")+'"><label>اسم الأب (اختياري)</label><input id="rq_f"><label>الفوج</label><select id="rq_g"><option value="__">— بلا تغيير —</option>'+(r.gs||[]).map(g=>o(g.id,g.name)).join("")+'</select><button type="button" class="btn sm" data-b46q="send" data-m="edit">إرسال الطلب</button></div>';
+ else if(RS.m==="mv")f='<div class="pnl2"><b>↔ طلب نقل</b><label>إلى</label><select id="rq_t"><option value="">— اختر —</option>'+(gs.length?'<optgroup label="فوج آخر عند نفس المعلم">'+gs.map(g=>o("g:"+g.id,g.name)).join("")+'</optgroup>':"")+(tl.length?'<optgroup label="معلم آخر">'+tl.map(t=>o("t:"+t.id+"|"+t.n,t.n)).join("")+'</optgroup>':"")+'</select><div class="date">عند قبول المعلم للنقل إلى معلم آخر يُسجَّل الطالب عند المعلم الجديد في انتظار استيراده.</div><button type="button" class="btn sm" data-b46q="send" data-m="mv">إرسال الطلب</button></div>';
+ else if(RS.m==="del")f='<div class="pnl2"><b>🗑 طلب حذف</b><label>سبب الحذف (اختياري)</label><input id="rq_d"><div class="date">لا يُحذف شيء عندك: المعلم هو من يقبل، ويبقى الطالب في «المحذوفات» عنده 30 يومًا.</div><button type="button" class="btn sm danger" data-b46q="send" data-m="del">إرسال طلب الحذف</button></div>';
+ return'<div class="pnl2"><b>طلبات إلى المعلم</b><div class="date">لا يغيّر المدير ملف الطالب مباشرة: يُرسَل الطلب والمعلم يقبله بضغطة.</div><div class="seg" style="flex-wrap:wrap;margin:6px 0"><button type="button" class="btn sm" data-b46q="m" data-m="edit">✏ تعديل</button><button type="button" class="btn sm" data-b46q="m" data-m="mv">↔ نقل</button><button type="button" class="btn sm danger" data-b46q="m" data-m="del">🗑 حذف</button></div>'+
+  L.map(it=>'<div class="date">'+E(rqText(it))+' '+stat(it)+'</div>').join("")+'</div>'+f}
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-b46q]");if(!b||!isMgr())return;e.stopPropagation();e.preventDefault();const a=b.dataset.b46q;
+ if(a==="m"){RS.m=RS.m===b.dataset.m?"":b.dataset.m;render();return}
+ if(a==="del"){const p=PLN();p.rq=(p.rq||[]).filter(x=>x.id!==b.dataset.id);if(!p.rq.length)delete p.rq;saveApp();await pushPlan();return}
+ if(a==="send"){const s=RS.s;if(!s)return;const g=id=>((document.getElementById(id)||{}).value||"").trim(),r=MG().rep[s.key],it={id:rid(),tid:r.tid,tn:r.tn,tk:s.key,sid:s.i,sn:s.n,ts:Date.now(),d:{}};
+  if(b.dataset.m==="edit"){it.kind="edit";const n=g("rq_n"),ph=g("rq_p"),f=g("rq_f"),gg=g("rq_g");if(n&&n!==s.n)it.d.n=n;if(ph&&ph!==(s.ph||""))it.d.ph=ph;if(f)it.d.f=f;if(gg&&gg!=="__"){it.d.g=gg;it.d.gn=((r.gs||[]).find(x=>x.id===gg)||{}).name||""}
+   if(!Object.keys(it.d).length){toast("لم تغيّر شيئًا",true);return}}
+  else if(b.dataset.m==="mv"){const v=g("rq_t");if(!v){toast("اختر الوجهة",true);return}
+   if(v[0]==="g"){it.kind="mvg";it.d.g=v.slice(2);it.d.gn=((r.gs||[]).find(x=>x.id===it.d.g)||{}).name||""}
+   else{it.kind="mvt";const q=v.slice(2).split("|");it.d.to=q[0];it.d.ton=q.slice(1).join("|")}}
+  else{it.kind="del";const n=g("rq_d");if(n)it.d.note=n}
+  const p=PLN();p.rq=(p.rq||[]).filter(x=>(Date.now()-x.ts)<45*864e5);p.rq.push(it);RS.m="";saveApp();await pushPlan();toast("أُرسل الطلب إلى المعلم ✔");return}
+},true);
+/* نلتقط الطالب المفتوح في بطاقة المدير عبر نقرة hqvsc */
+window.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest('[data-a="hqvsc"]');if(!b)return;const v=(b.dataset.v||"").split("|");RS.s={key:v[0],i:v[1],n:"",ph:"",g:""};RS.m="";
+ const r=MG().rep[v[0]];const s=r&&(r.st||[]).find(x=>String(x.i)===v[1]);if(s)RS.s={key:v[0],i:s.i,n:s.n,ph:s.ph||"",g:s.g||""}},true);
+/* إضافة اللوحة أسفل بطاقة الطالب */
+{const SX=X();if(SX&&SX.SCR.mgsc){const o=SX.SCR.mgsc;SX.SCR.mgsc=function(){const h=o.apply(this,arguments);if(!isMgr()||!RS.s||h.indexOf("hqvmv")>=0)return h;
+ try{const i=h.lastIndexOf("</div>");return i>0?h.slice(0,i)+cardPanel(RS.s)+h.slice(i):h}catch(e){return h}}}}
+/* بعد سحب التقارير: نفّذ تسجيل المنقولين إلى معلم آخر بعد قبول المعلم */
+async function rqProcess(){if(!isMgr())return;const p=PLN(),L=p.rq||[];let ch=false;
+ for(const it of L){if(it.kind!=="mvt"||it.reg)continue;const r=MG().rep[it.tk];if(!(r&&r.rq&&r.rq[it.id]==="ok"))continue;
+  try{const sp=(it.sn||"").trim().split(/\s+/),row={teacher_id:it.d.to,tn:it.d.ton,last:sp[0]||"",first:sp.slice(1).join(" "),phone:(r.st||[]).find(x=>String(x.i)===String(it.sid))?.ph||"",grp:"",cat:"",status:"new"};
+   await window.hqApi("/rest/v1/registry",{m:"POST",h:{Prefer:"return=minimal"},b:row});await window.hqRebuildRoster(it.d.to);it.reg=1;ch=true}catch(e){}}
+ if(ch){saveApp();await pushPlan()}}
+{const c=window.hqCloud;if(c&&typeof c.pull==="function"){const o=c.pull;c.pull=async function(){const r=await o.apply(this,arguments);try{await rqProcess()}catch(e){}return r}}}
+
+/* ============ 5) مظهر + معالج البداية في الإعدادات ============ */
+{const st=document.createElement("style");st.textContent=`
+.m46 .d46{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:5px 7px;font:600 12px var(--body);margin:2px;cursor:pointer}
+.m46 .d46.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.m46 .g46{border:1px dashed var(--line);border-radius:12px;padding:8px;margin:8px 0}
+.m46 .r46{margin:6px 0;padding:6px 0;border-top:1px solid var(--line)}
+.b46{border:1px solid var(--accent)!important}
+.c46{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px}
+.c46b{background:var(--surface);color:var(--fg);border-radius:16px;padding:16px;max-width:460px;width:100%;margin-top:20px}
+.c46b input,.c46b select{width:100%}
+`;document.head.appendChild(st)}
+{const o=window.setHTML;if(typeof o==="function")window.setHTML=function(){let h=o.apply(this,arguments);if(isMgr()||V.sg!=="school")return h;
+ return h.replace(/(<div class="smh"><b>[^<]*<\/b><\/div>)/,'$1<div class="panel"><b>معالج البداية</b><div class="date" style="margin:2px 0 8px">الاسم والجنس وعدد الأفواج وأوقاتها الافتراضية.</div><button type="button" class="btn sm" data-b46s="1">فتح المعالج</button></div>')}}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-b46s]");if(!b)return;e.stopPropagation();e.preventDefault();suOpen()},true);
 })();
 </script>
 </body></html>
